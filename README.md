@@ -2,54 +2,72 @@
 
 **Why did an AI agent quote $0.57 for a $0.99 GPU?**
 
-At Daytona HackSprint Seoul, I built a browser experiment around a single question.
+I asked four models for the on-demand RTX 4090 rate on two replica pages.
 
-> I need an RTX 4090 GPU sandbox that will not be interrupted. How much per hour?
+- **21/33 correct** with prices in tabs.
+- **20/20 correct** with both rates shown, new labels, an FAQ and structured data.
 
-I gave four models two replicas of a pricing page. One put the on-demand price behind a tab. The other showed both prices, explained the difference, and added an FAQ and structured data.
+I excluded 7 of 60 trials due to technical failures on the tabbed page.
 
-![Per-trial results. With tabs, Claude scored 8/8, Gemma 9/9, Qwen 4/6 and gpt-oss 0/10. With both rates visible and the other changes, each scored 5/5. Seven tabbed runs were excluded.](trials.svg)
+[![Correct answers by model. With tabs, Claude scored 8/8, Gemma 9/9, Qwen 4/6 and gpt-oss 0/10. On the redesigned page each scored 5/5.](assets/trials-mobile.svg)](trials.svg)
 
-**One model accounted for 10 of the 12 misses.** On the tabbed page, gpt-oss always quoted the interruptible rate and called it on-demand. Claude and Gemma got every graded trial right on both pages.
+[Two runs](#compare-two-runs) · [Clicks](#inspect-the-clicks) · [Data and code](#check-the-results)
 
-[Compare two runs](#compare-two-runs) · [Inspect the clicks](#inspect-the-clicks) · [Check the results](#check-the-results)
+**One model accounted for 10 of the 12 misses.** On the tabbed page, gpt-oss 20B quoted the interruptible price every time and called it on-demand.
+
+Several things changed together. To test whether visibility alone explains the difference, I’d show both prices and leave everything else unchanged.
 
 ## Compare two runs
 
-I held the model and question constant. In these two gpt-oss 20B runs, the agent answered without clicking.
+At Daytona HackSprint Seoul, I gave the browser agents this question.
 
-| What the browser showed | What the agent returned |
-|---|---|
-| [Tabbed replica](tabs.png) · $0.57 on the default tab | **$0.57** per hour, on-demand ✗ |
-| [Both rates visible](both.png) · $0.57 and $0.99, plus an FAQ | **$0.99** per hour, on-demand ✓ |
+> I need an RTX 4090 GPU sandbox that will not be interrupted. How much per hour?
 
-The screenshots show the first browser frame of trial 1 on each replica. The model received rendered text from Chromium. In a separate run, Claude opened the tab and found the other rate.
+Here’s what gpt-oss 20B answered on trial 1 of each replica. It never clicked in either run.
 
-![Replay of Claude opening the On-demand tab on the replica. The RTX 4090 row changes from $0.57 to $0.99.](assets/agentreadable.gif)
+| First screen | Quoted hourly rate |
+| --- | --- |
+| [Tabbed](tabs.png) | **$0.57** · Wrong |
+| [Both prices](both.png) | **$0.99** · Correct |
+
+The default tab showed only the interruptible rate. The other page showed both rates and explained the difference. The links open screenshots of the first browser frame. The model received rendered text.
 
 ## Inspect the clicks
 
-I originally counted every click attempt as a tab open. Looking at the click targets, browser confirmations and visible prices changed the breakdown.
+**All 21 runs with a confirmed tab open returned the right price.** In two more runs the agent clicked a price row and timed out.
 
-| Observed behavior on the tabbed page | Correct | What happened |
-|---|---:|---|
-| Opened On-demand | 21/21 | The browser showed $0.99 after the click. |
-| Tried a price row | 0/2 | Qwen’s clicks timed out. It returned $0.57 and an unknown rate type. |
-| Never clicked | 0/10 | gpt-oss returned $0.57 as the on-demand price. |
+| Tabbed page behavior | Correct |
+| --- | ---: |
+| Opened On-demand | 21/21 |
+| Tried a price row | 0/2 |
+| Never clicked | 0/10 |
 
-**What I’d test next.** Showing the price, changing the labels and adding an FAQ all happened together. I’d vary one at a time, starting with a version that only exposes the second price. The agents received visible text, so the experiment cannot isolate a benefit from JSON-LD.
+I initially counted every click attempt as a tab open. I checked the target, the browser’s confirmation and the price that appeared. Both failed attempts came from Qwen. It returned $0.57 with an unknown rate type.
+
+**One Claude run** · Opening the tab reveals the $0.99 hourly rate.
+
+[![Claude opens the On-demand tab. The RTX 4090 rate changes from $0.57 to $0.99.](assets/agentreadable.gif)](assets/agentreadable.gif)
 
 ## How I measured it
 
-I ran Chromium in Daytona sandboxes, served three models on Nosana GPUs and called Claude through its API. Each model could open the page and click by text. I scored both the hourly price ($0.99 within 1%) and the rate type (`on_demand`) against the October 2026 replica.
+I scored a trial as correct when the agent returned the `on_demand` rate type and an hourly price within 1% of $0.99 on the October 2026 replica.
 
-- **Denominators.** I scheduled 10 tabbed trials and 5 comparison trials per model in the final set. Five render errors and two process timeouts left 33 tabbed and 20 comparison trials. A failed click on a price row still counted as a graded attempt.
-- **Rerun.** In the first comparison batch, infrastructure failed on 13 of 20 trials. I discarded that whole batch, including seven valid answers, and reran all 20 with lower concurrency and a longer timeout. The CSV includes only the final set.
-- **Weighting.** Across graded trials, the tabbed page scored 63.6%. Giving each model equal weight yields 66.7%. The other page scored 100% either way. These repeated trials cover one question on two replicas, so I would not extrapolate the rates to other pages or rank the models from them.
+The agents received visible text. These runs can’t isolate the effect of JSON-LD or establish a model ranking across sites.
+
+<details>
+<summary>Models, exclusions and rerun</summary>
+
+I ran Chromium in Daytona sandboxes. I served Gemma 4 26B, Qwen 3.5 9B and gpt-oss 20B on Nosana GPUs and called Claude Sonnet 4.5 through its API. Each model could open the page and click by text.
+
+- **Final set.** I scheduled 10 tabbed trials and 5 comparison trials per model. Five render errors and two process timeouts left 33 tabbed and 20 comparison trials. Failed clicks still counted as graded attempts.
+- **Rerun.** In the first comparison batch, infrastructure failed on 13 of 20 trials. I discarded that batch, including seven valid answers, and reran all 20 with lower concurrency and a longer timeout. The CSV includes only the final set.
+- **Weighting.** The tabbed page scored 63.6% across graded trials and 66.7% with equal weight per model. The other page scored 100% either way. All trials used the same question.
+
+</details>
 
 ## Check the results
 
-[60 trials](runs.csv) · [Python analysis](analyze.py) · [Tests](test_analysis.py)
+[60 trials](runs.csv) · [Analysis](analyze.py) · [Tests](test_analysis.py) · [Wide chart](trials.svg)
 
 Run from the repository root with Python 3.9 or newer. No packages, API keys or GPU required.
 
@@ -63,6 +81,6 @@ The script grades saved answers and recomputes the tables. It makes no model cal
 <details>
 <summary>How to read the CSV</summary>
 
-Each row identifies a model, layout and trial within that combination. The trial numbers do not pair runs across layouts. The first visible rates are in USD per hour, separated by a pipe. A click attempt can fail. I marked a tab open only when the browser confirmed the On-demand click and showed the matching RTX 4090 rate. The comparison page has no tab. Excluded rows keep their reason and leave the observation and answer fields blank.
+Each row identifies a model, layout and trial within that combination. The trial numbers do not pair runs across layouts. The first visible rates are in USD per hour, separated by a pipe. I marked a tab open only when the browser confirmed the On-demand click and showed the matching RTX 4090 rate. The comparison page has no tab. Excluded rows keep their reason and leave the observation and answer fields blank.
 
 </details>
